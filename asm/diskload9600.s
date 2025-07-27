@@ -1,20 +1,24 @@
 ;diskload9600.s
 
-org	=	$9000		; should be $9000
-cout	=	$FDED		; character out sub
-crout	=	$FD8E		; CR out sub
-prbyte	=	$FDDA 		; print byte in hex
-tapein	=	$C060		; read tape interface
-warm	=	$FF69		; back to monitor
-clear	=	$FC58		; clear screen
+.include "apple2.inc"
+.include "diskload1.inc"
+.include "diskload2.inc"
+.include "diskload3.inc"
+.include "dosrwts.inc"
+
+cout	=	COUT		; character out sub
+crout	=	CROUT		; CR out sub
+prbyte	=	PRBYTE 		; print byte in hex
+tapein	=	TAPEIN		; read tape interface
+warm	=	MONZ		; back to monitor
+clear	=	CR		; clear screen
 endbas	=	$80C
-target	=	$1000
 
 ; zero page parameters
 
-begload	=	$00		; begin load location LSB/MSB
-endload	=	$02		; end load location LSB/MSB
-chksum	=	$04		; checksum location
+begload	=	diskload1_zp+0	; begin load location LSB/MSB
+endload	=	diskload1_zp+2	; end load location LSB/MSB
+chksum	=	diskload1_zp+4	; checksum location
 pointer	=	$0C		; LSB/MSB pointer
 
 start:
@@ -34,24 +38,24 @@ phase1:
 	ldy	#>loadm
 	jsr	print
 				; diskload2 ORG
-	lda	#$D0		; store begin location LSB
+	lda	#<diskload2_org	; store begin location LSB
 	sta	begload
-	lda	#$96		; store begin location MSB
+	lda	#>diskload2_org	; store begin location MSB
 	sta	begload+1
 				; end of DOS + 1 for comparison
-	lda	#$00		; store end location LSB
+	lda	#<(dosrwts_end+1)  ; store end location LSB
 	sta	endload
-	lda	#$C0		; store end location MSB
+	lda	#>(dosrwts_end+1)  ; store end location MSB
 	sta	endload+1
 
 	jsr	readtape	; get the code
-	jmp	$9700		; run it
+	jmp	diskload2	; run it
 loadm:
 	.byte	"LOADING INSTA-DISK, ETA "
 loadsec:			; 10 bytes for "XX SEC. ",$00
 	.byte	0,0,0,0,0,0,0,0,0,0
 moved:
-	.org	org		; $9000
+	.org	diskload1_org	; $9000 for now
 readtape:
 	lda	begload		; load begin LSB location
 	sta	store+1		; store it
@@ -69,7 +73,7 @@ pre:	lda	#1		; Load sentinel bit
 	ldx	#0		; Clear data index
 	clc			; Clear carry (byte complete flag)
 data:	bcc	waitlo		; Skip if byte not complete
-store:	sta	target,x	; Store data byte
+store:	sta	store+1,x	; Store data byte
 
 	eor	chksum		; compute checksum
 	sta	chksum		; store checksum
@@ -172,3 +176,5 @@ chkm:	.asciiz	"CHKSUM "
 okm:	.asciiz	"OK"
 errm:	.asciiz	"ERROR"
 end:
+
+.assert	* <= inflate_data, warning, "diskload1 too large; overruns inflate data segment"

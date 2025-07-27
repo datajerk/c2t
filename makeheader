@@ -26,31 +26,50 @@ header diskload3 diskloadcode3 8
 
 cd ..
 
-cat <<EOF >c2t.h.2
+monheader()
+{
+	FILE=$1
+	VAR=$2
+	COMMENT=$3
 
-//DOS 3.3
-unsigned char dosboot1[] = {
-EOF
+	echo ""
+	echo "// ${COMMENT}"
+	echo "unsigned char ${VAR}[] = {"
+	cat ${FILE} | \
+		sed 's/ /,0x/g' | \
+		sed 's/$/,/' | \
+		sed -E 's/^(..*:)./\t\/*\1*\/ /'
+	echo "};"
+}
 
-cat mon/dos33.boot1.mon | \
-	perl -p -e 's/ /,0x/g' | \
-	perl -p -e 's/$/,/' | \
-	perl -p -e 's/^....../\t/' >>c2t.h.2
+(
+#monheader mon/dos33.boot1.mon dosboot1 "DOS 3.3 page 3 vectors"
+#monheader mon/dos33.boot2.mon dosboot2 "DOS 3.3 boot 2"
+monheader mon/dos33.rwts.mon dosrwts "DOS 3.3 RWTS rip"
+) > c2t.h.2
 
-cat <<EOF >>c2t.h.2
-};
+incheader()
+{
+	FILE=$1
 
-//DOS 3.3
-unsigned char dosboot2[] = {
-EOF
+	echo ""
+	cat ${FILE} \
+		| sed -n '/;[[:space:]]*--END-OF-H/q; p;' \
+		| sed 's/;/\/\//' \
+		| sed -E 's|[[:space:]]*([[:alnum:]_]+)[[:space:]]*=[[:space:]]*(.+)|#define \1 \2|' \
+		| sed 's/[[:space:]]\$/ 0x/'
+}
 
-cat mon/dos33.boot2.mon | \
-	perl -p -e 's/ /,0x/g' | \
-	perl -p -e 's/$/,/' | \
-	perl -p -e 's/^....../\t/' >>c2t.h.2
+(
+incheader asm/autoload.inc
+incheader asm/inflate.inc
+incheader asm/fastload.inc
+incheader asm/diskload1.inc
+incheader asm/diskload2.inc
+incheader asm/diskload3.inc
+incheader asm/dosrwts.inc
+) > c2t.h.3
 
-echo "};" >>c2t.h.2
+cat c2t.h.[0123] > c2t.h
 
-cat c2t.h.[012] > c2t.h
-
-rm -f c2t.h.[12]
+rm -f c2t.h.[123]
